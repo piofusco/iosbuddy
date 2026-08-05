@@ -1,0 +1,54 @@
+name: IOSBuddy
+
+options:
+  bundleIdPrefix: com.michaelpace
+  deploymentTarget:
+    macOS: "14.0"
+
+targets:
+  IOSBuddy:
+    type: application
+    platform: macOS
+    sources: [IOSBuddy]
+    info:
+      path: IOSBuddy/Info.plist
+      properties:
+        LSUIElement: true
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        NSHumanReadableCopyright: "Copyright © 2026 Michael Pace"
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        PRODUCT_BUNDLE_IDENTIFIER: com.michaelpace.IOSBuddy
+        CODE_SIGN_STYLE: Automatic
+
+  IOSBuddyTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [IOSBuddyTests]
+    info:
+      path: IOSBuddyTests/Info.generated.plist
+    dependencies:
+      - target: IOSBuddy
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+
+schemes:
+  IOSBuddy:
+    build:
+      targets:
+        IOSBuddy: all
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - IOSBuddyTests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
