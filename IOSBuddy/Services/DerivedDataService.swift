@@ -1,11 +1,20 @@
 import Foundation
 
-protocol DerivedDataService: Sendable {
-    func formattedSize() async -> String
-    func clear() async throws
+struct DerivedDataProject: Identifiable, Sendable {
+    let id: UUID
+    let name: String
+    let url: URL
+    let size: Int64
+}
+
+protocol DerivedDataService: CleanableService {
+    func projects() async -> [DerivedDataProject]
+    func clearProject(_ project: DerivedDataProject) async throws
 }
 
 struct DefaultDerivedDataService: DerivedDataService {
+    let name = "Derived Data"
+
     private let derivedDataURL: URL
 
     init(url: URL = FileManager.default
@@ -15,31 +24,39 @@ struct DefaultDerivedDataService: DerivedDataService {
         self.derivedDataURL = url
     }
 
-    func formattedSize() async -> String {
-        let bytes = calculateSize(at: derivedDataURL)
-        return ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    func totalSize() async -> Int64 {
+        FileManager.default.directorySize(at: derivedDataURL)
+    }
+
+    func projects() async -> [DerivedDataProject] {
+        let fm = FileManager.default
+        guard let contents = try? fm.contentsOfDirectory(
+            at: derivedDataURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+
+        return contents
+            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+            .map { url in
+                DerivedDataProject(
+                    id: UUID(),
+                    name: url.lastPathComponent,
+                    url: url,
+                    size: fm.directorySize(at: url)
+                )
+            }
+            .sorted { $0.size > $1.size }
     }
 
     func clear() async throws {
-        let fm = FileManager.default
-        if fm.fileExists(atPath: derivedDataURL.path) {
-            try fm.removeItem(at: derivedDataURL)
-        }
-        try fm.createDirectory(at: derivedDataURL, withIntermediateDirectories: true)
+        try FileManager.default.removeAndRecreate(at: derivedDataURL)
     }
 
-    private func calculateSize(at url: URL) -> Int64 {
-        guard let enumerator = FileManager.default.enumerator(
-            at: url,
-            includingPropertiesForKeys: [.fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else { return 0 }
-
-        return enumerator.reduce(into: Int64(0)) { total, item in
-            guard let fileURL = item as? URL,
-                  let size = try? fileURL.resourceValues(forKeys: [.fileSizeKey]).fileSize
-            else { return }
-            total += Int64(size)
+    func clearProject(_ project: DerivedDataProject) async throws {
+        let fm = FileManager.default
+        if fm.fileExists(atPath: project.url.path) {
+            try fm.removeItem(at: project.url)
         }
     }
 }

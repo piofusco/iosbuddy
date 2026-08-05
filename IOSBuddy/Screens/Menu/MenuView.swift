@@ -4,70 +4,42 @@ struct MenuView: View {
     @Environment(MenuViewModel.self) private var viewModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Image(systemName: "hammer.fill")
                     .foregroundStyle(.secondary)
-                Text("IOSBuddy")
-                    .font(.headline)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("IOSBuddy")
+                        .font(.headline)
+                    Text("\(viewModel.totalSize) recoverable")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
                 Spacer()
                 Button {
-                    Task { await viewModel.refresh() }
+                    Task { await viewModel.refreshAll() }
                 } label: {
                     Image(systemName: "arrow.clockwise")
                 }
                 .buttonStyle(.plain)
-                .disabled(viewModel.isClearing)
             }
+            .padding()
 
             Divider()
 
-            HStack {
-                Text("Derived Data")
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Text(viewModel.derivedDataSize)
-                    .fontWeight(.medium)
-                    .monospacedDigit()
+            ForEach(viewModel.rows) { row in
+                ServiceRowView(row: row)
+                Divider()
             }
-
-            if let lastCleared = viewModel.lastClearedAt {
-                Text("Last cleared \(lastCleared.formatted(.relative(presentation: .named)))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let error = viewModel.error {
-                Text(error)
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
-
-            Button {
-                Task { await viewModel.clear() }
-            } label: {
-                HStack {
-                    if viewModel.isClearing {
-                        ProgressView()
-                            .controlSize(.small)
-                    }
-                    Text(viewModel.isClearing ? "Clearing..." : "Clear Derived Data")
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .disabled(viewModel.isClearing)
-            .buttonStyle(.borderedProminent)
-
-            Divider()
 
             Button("Quit IOSBuddy") {
                 NSApplication.shared.terminate(nil)
             }
             .foregroundStyle(.secondary)
             .buttonStyle(.plain)
+            .padding()
         }
-        .padding()
-        .frame(width: 260)
-        .task { await viewModel.refresh() }
+        .frame(width: 300)
+        .task { await viewModel.refreshAll() }
     }
 }

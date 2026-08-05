@@ -1,32 +1,36 @@
 import Foundation
 import Observation
 
-@Observable @MainActor final class MenuViewModel {
-    var derivedDataSize: String = "Calculating..."
-    var isClearing: Bool = false
-    var lastClearedAt: Date? = nil
-    var error: String? = nil
+@Observable
+@MainActor
+final class MenuViewModel {
+    let rows: [ServiceRowViewModel]
+    var totalSize: String = "Calculating..."
 
-    private let service: any DerivedDataService
-
-    init(service: any DerivedDataService = DefaultDerivedDataService()) {
-        self.service = service
+    init(services: [any CleanableService]? = nil) {
+        rows = (services ?? MenuViewModel.defaultServices()).map { ServiceRowViewModel(service: $0) }
     }
 
-    func refresh() async {
-        derivedDataSize = await service.formattedSize()
-    }
-
-    func clear() async {
-        isClearing = true
-        error = nil
-        do {
-            try await service.clear()
-            lastClearedAt = .now
-            await refresh()
-        } catch {
-            self.error = error.localizedDescription
+    func refreshAll() async {
+        await withTaskGroup(of: Void.self) { group in
+            for row in rows {
+                group.addTask { await row.refresh() }
+            }
         }
-        isClearing = false
+        updateTotal()
+    }
+
+    func updateTotal() {
+        let bytes = rows.reduce(Int64(0)) { $0 + $1.rawBytes }
+        totalSize = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+    }
+
+    private static func defaultServices() -> [any CleanableService] {
+        [
+            DefaultDerivedDataService(),
+            DefaultDeviceSupportService(),
+            DefaultSimulatorCacheService(),
+            DefaultBuildCacheService()
+        ]
     }
 }
