@@ -5,6 +5,13 @@ options:
   deploymentTarget:
     macOS: "14.0"
 
+settings:
+  base:
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
+    DEAD_CODE_STRIPPING: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    STRING_CATALOG_GENERATE_SYMBOLS: YES
+
 targets:
   IOSBuddy:
     type: application
@@ -26,7 +33,9 @@ targets:
   IOSBuddyTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [IOSBuddyTests]
+    deploymentTarget: "14.0"
+    sources:
+      - IOSBuddyTests
     info:
       path: IOSBuddyTests/Info.generated.plist
     dependencies:
@@ -35,7 +44,20 @@ targets:
       base:
         SWIFT_VERSION: "6.0"
 
+fileGroups:
+  - project.yml
+  - .gitignore
+
 schemes:
+  IOSBuddyTests:
+    build:
+      targets:
+        IOSBuddyTests: testing
+    test:
+      config: Debug
+      targets:
+        - IOSBuddyTests
+
   IOSBuddy:
     build:
       targets:
