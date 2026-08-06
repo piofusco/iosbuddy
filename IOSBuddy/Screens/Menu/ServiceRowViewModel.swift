@@ -1,7 +1,9 @@
 import Foundation
 import Observation
 
-@Observable @MainActor final class ServiceRowViewModel: Identifiable {
+@Observable
+@MainActor
+final class ServiceRowViewModel: Identifiable {
     let id: String
     let name: String
     var formattedSize: String = "Calculating..."

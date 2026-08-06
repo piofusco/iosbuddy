@@ -3,7 +3,7 @@ name: IOSBuddy
 options:
   bundleIdPrefix: com.michaelpace
   deploymentTarget:
-    macOS: "14.0"
+    macOS: "26.0"
 
 settings:
   base:
@@ -29,6 +29,7 @@ targets:
         SWIFT_VERSION: "6.0"
         PRODUCT_BUNDLE_IDENTIFIER: com.michaelpace.IOSBuddy
         CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
 
   IOSBuddyTests:
     type: bundle.unit-test

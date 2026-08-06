@@ -20,8 +20,10 @@ struct ServiceRowView: View {
                 Button {
                     Task { await row.clear() }
                 } label: {
-                    Image(systemName: "trash")
-                        .foregroundStyle(.red)
+                    ImageAsset.trash.image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
                 .disabled(row.isClearing)
@@ -37,3 +39,40 @@ struct ServiceRowView: View {
         .padding(.vertical, 8)
     }
 }
+
+#if DEBUG
+#Preview("Default") {
+    let row = ServiceRowViewModel(
+        service: PreviewCleanableService(
+            name: "Derived Data",
+            size: 1_024 * 1_024 * 512
+        )
+    )
+    ServiceRowView(row: row)
+        .frame(width: 300)
+}
+
+#Preview("Clearing") {
+    let row = ServiceRowViewModel(
+        service: PreviewCleanableService(
+            name: "Derived Data",
+            size: 0
+        )
+    )
+    ServiceRowView(row: row)
+        .frame(width: 300)
+        .task { row.isClearing = true }
+}
+
+#Preview("Error") {
+    let row = ServiceRowViewModel(
+        service: PreviewCleanableService(
+            name: "Derived Data",
+            size: 0
+        )
+    )
+    ServiceRowView(row: row)
+        .frame(width: 300)
+        .task { row.error = "Permission denied" }
+}
+#endif

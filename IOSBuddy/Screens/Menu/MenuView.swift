@@ -6,7 +6,7 @@ struct MenuView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Image(systemName: "hammer.fill")
+                ImageAsset.menuBarIcon.image
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("IOSBuddy")
@@ -19,7 +19,10 @@ struct MenuView: View {
                 Button {
                     Task { await viewModel.refreshAll() }
                 } label: {
-                    Image(systemName: "arrow.clockwise")
+                    ImageAsset.refresh.image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
             }
@@ -29,7 +32,6 @@ struct MenuView: View {
 
             ForEach(viewModel.rows) { row in
                 ServiceRowView(row: row)
-                Divider()
             }
 
             Button("Quit IOSBuddy") {
@@ -43,3 +45,17 @@ struct MenuView: View {
         .task { await viewModel.refreshAll() }
     }
 }
+
+#if DEBUG
+#Preview {
+    let services: [any CleanableService] = [
+        PreviewCleanableService(name: "Derived Data", size: 1_024 * 1_024 * 750),
+        PreviewCleanableService(name: "Device Support", size: 1_024 * 1_024 * 1_024 * 2),
+        PreviewCleanableService(name: "Simulator Cache", size: 1_024 * 1_024 * 200),
+        PreviewCleanableService(name: "Build Cache", size: 1_024 * 1_024 * 512)
+    ]
+    let viewModel = MenuViewModel(services: services)
+    return MenuView()
+        .environment(viewModel)
+}
+#endif
