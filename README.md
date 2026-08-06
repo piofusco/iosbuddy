@@ -1,5 +1,7 @@
 # IOSBuddy macOS
 
+<img src="IOSBuddy/Assets.xcassets/AppIcon.appiconset/icon_512x512.png" width="128" />
+
 ## Setup ⚙️
 
 ### Generate the Project with Xcodegen
