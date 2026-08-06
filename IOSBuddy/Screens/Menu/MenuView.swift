@@ -2,6 +2,7 @@ import SwiftUI
 
 struct MenuView: View {
     @Environment(MenuViewModel.self) private var viewModel
+    @State private var showClearAllConfirmation = false
 
     var body: some View {
         @Bindable var bindable = viewModel
@@ -46,6 +47,17 @@ struct MenuView: View {
                 if viewModel.isClearing {
                     ProgressView()
                         .controlSize(.small)
+                } else if showClearAllConfirmation {
+                    Button("Cancel") { showClearAllConfirmation = false }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Clear All") {
+                        showClearAllConfirmation = false
+                        Task { await viewModel.clearAll() }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .foregroundStyle(.red)
                 } else {
                     Button(viewModel.sortedBySize ? "By Name" : "By Size") {
                         viewModel.sortedBySize.toggle()
@@ -54,7 +66,7 @@ struct MenuView: View {
                     .controlSize(.small)
 
                     Button("Clear All") {
-                        Task { await viewModel.clearAll() }
+                        showClearAllConfirmation = true
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)

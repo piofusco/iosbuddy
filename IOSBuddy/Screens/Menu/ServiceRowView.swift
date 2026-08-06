@@ -4,6 +4,7 @@ struct ServiceRowView: View {
     let row: ServiceRowViewModel
     let isXcodeRunning: Bool
     @State private var isExpanded = false
+    @State private var showClearConfirmation = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -28,36 +29,47 @@ struct ServiceRowView: View {
                 if row.isClearing {
                     ProgressView()
                         .controlSize(.small)
+                } else if showClearConfirmation {
+                    Button("Cancel") { showClearConfirmation = false }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                    Button("Clear") {
+                        showClearConfirmation = false
+                        Task { await row.clear() }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .foregroundStyle(.red)
                 } else {
                     Text(row.formattedSize)
                         .fontWeight(.medium)
                         .monospacedDigit()
-                }
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        isExpanded.toggle()
-                    }
-                } label: {
-                    ImageAsset.history.image
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 16, height: 16)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                        .animation(.easeInOut(duration: 0.2), value: isExpanded)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
 
-                Button {
-                    Task { await row.clear() }
-                } label: {
-                    ImageAsset.trash.image
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 20, height: 20)
+                    Button {
+                        withAnimation(.easeInOut(duration: 0.2)) {
+                            isExpanded.toggle()
+                        }
+                    } label: {
+                        ImageAsset.history.image
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 16, height: 16)
+                            .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                            .animation(.easeInOut(duration: 0.2), value: isExpanded)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+
+                    Button {
+                        showClearConfirmation = true
+                    } label: {
+                        ImageAsset.trash.image
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 20, height: 20)
+                    }
+                    .buttonStyle(.plain)
                 }
-                .buttonStyle(.plain)
-                .disabled(row.isClearing)
             }
             .padding(.horizontal)
             .padding(.vertical, 8)
@@ -98,6 +110,7 @@ struct ServiceRowView: View {
 
 struct DerivedDataProjectsSection: View {
     let row: ServiceRowViewModel
+    @State private var projectToDelete: DerivedDataProject?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -109,25 +122,38 @@ struct DerivedDataProjectsSection: View {
             } else if let projects = row.derivedDataProjects, !projects.isEmpty {
                 ForEach(projects.prefix(5)) { project in
                     HStack {
-                        Text(project.name)
-                            .font(.caption)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                        Spacer()
-                        Text(ByteCountFormatter.string(fromByteCount: project.size, countStyle: .file))
-                            .font(.caption)
+                        if projectToDelete?.id == project.id {
+                            Button("Cancel") { projectToDelete = nil }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                            Button("Delete") {
+                                projectToDelete = nil
+                                Task { await row.clearProject(project) }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .foregroundStyle(.red)
+                        } else {
+                            Text(project.name)
+                                .font(.caption)
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer()
+                            Text(ByteCountFormatter.string(fromByteCount: project.size, countStyle: .file))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                            Button {
+                                projectToDelete = project
+                            } label: {
+                                ImageAsset.trash.image
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 12, height: 12)
+                            }
+                            .buttonStyle(.plain)
                             .foregroundStyle(.secondary)
-                            .monospacedDigit()
-                        Button {
-                            Task { await row.clearProject(project) }
-                        } label: {
-                            ImageAsset.trash.image
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 12, height: 12)
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
                     }
                     .padding(.horizontal)
                     .padding(.vertical, 3)

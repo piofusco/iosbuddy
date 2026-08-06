@@ -91,6 +91,7 @@ private struct RuntimeSection: View {
 private struct DeviceRow: View {
     @Environment(MenuViewModel.self) private var viewModel
     let device: SimulatorDevice
+    @State private var showDeleteConfirmation = false
 
     var body: some View {
         HStack {
@@ -103,23 +104,36 @@ private struct DeviceRow: View {
             }
             .padding(.leading, 20)
             Spacer()
-            if device.dataPathSize > 0 {
-                Text(ByteCountFormatter.string(fromByteCount: device.dataPathSize, countStyle: .file))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+            if showDeleteConfirmation {
+                Button("Cancel") { showDeleteConfirmation = false }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                Button("Delete") {
+                    showDeleteConfirmation = false
+                    Task { await viewModel.deleteSimulator(device) }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .foregroundStyle(.red)
+            } else {
+                if device.dataPathSize > 0 {
+                    Text(ByteCountFormatter.string(fromByteCount: device.dataPathSize, countStyle: .file))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                }
+                Button {
+                    showDeleteConfirmation = true
+                } label: {
+                    ImageAsset.trash.image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 12, height: 12)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .disabled(device.isBooted)
             }
-            Button {
-                Task { await viewModel.deleteSimulator(device) }
-            } label: {
-                ImageAsset.trash.image
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 12, height: 12)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .disabled(device.isBooted)
         }
         .padding(.horizontal)
         .padding(.vertical, 4)
