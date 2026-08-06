@@ -2,12 +2,20 @@ import SwiftUI
 
 struct ServiceRowView: View {
     let row: ServiceRowViewModel
+    @State private var isExpanded = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(row.name)
-                    .foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(row.name)
+                        .foregroundStyle(.primary)
+                    if let clearedAt = row.lastClearedAt {
+                        Text("Cleared \(clearedAt.formatted(.relative(presentation: .named)))")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                }
                 Spacer()
                 if row.isClearing {
                     ProgressView()
@@ -17,6 +25,20 @@ struct ServiceRowView: View {
                         .fontWeight(.medium)
                         .monospacedDigit()
                 }
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        isExpanded.toggle()
+                    }
+                } label: {
+                    ImageAsset.history.image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 16, height: 16)
+                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+
                 Button {
                     Task { await row.clear() }
                 } label: {
@@ -28,15 +50,22 @@ struct ServiceRowView: View {
                 .buttonStyle(.plain)
                 .disabled(row.isClearing)
             }
+            .padding(.horizontal)
+            .padding(.vertical, 8)
 
             if let error = row.error {
                 Text(error)
                     .font(.caption)
                     .foregroundStyle(.red)
+                    .padding(.horizontal)
+                    .padding(.bottom, 6)
+            }
+
+            if isExpanded {
+                SizeHistoryView(row: row)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .padding(.horizontal)
-        .padding(.vertical, 8)
     }
 }
 

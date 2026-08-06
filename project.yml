@@ -34,7 +34,7 @@ targets:
   IOSBuddyTests:
     type: bundle.unit-test
     platform: macOS
-    deploymentTarget: "14.0"
+    deploymentTarget: "26.0"
     sources:
       - IOSBuddyTests
     info:

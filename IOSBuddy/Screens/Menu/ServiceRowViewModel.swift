@@ -20,6 +20,10 @@ final class ServiceRowViewModel: Identifiable {
         self.service = service
     }
 
+    var history: [SizeRecord] {
+        SizeHistoryStore.records(for: name)
+    }
+
     func refresh() async {
         let bytes = await service.totalSize()
         rawBytes = bytes
@@ -27,12 +31,15 @@ final class ServiceRowViewModel: Identifiable {
     }
 
     func clear() async {
+        let bytesBefore = rawBytes
         isClearing = true
         error = nil
         do {
             try await service.clear()
             lastClearedAt = .now
             await refresh()
+            SizeHistoryStore.append(SizeRecord(bytes: rawBytes), for: name)
+            NotificationService.notify(serviceName: name, bytesFreed: bytesBefore)
         } catch {
             self.error = error.localizedDescription
         }
