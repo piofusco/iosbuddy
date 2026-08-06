@@ -7,6 +7,19 @@ struct MenuView: View {
         @Bindable var bindable = viewModel
 
         VStack(alignment: .leading, spacing: 0) {
+            if viewModel.isXcodeRunning {
+                HStack(spacing: 6) {
+                    Text("⚠")
+                        .foregroundStyle(.orange)
+                    Text("Xcode is open — clearing may cause issues")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal)
+                .padding(.vertical, 6)
+                Divider()
+            }
+
             if viewModel.showLowDiskWarning {
                 HStack(spacing: 6) {
                     Text("⚠️")
@@ -16,7 +29,6 @@ struct MenuView: View {
                 }
                 .padding(.horizontal)
                 .padding(.vertical, 6)
-
                 Divider()
             }
 
@@ -35,12 +47,17 @@ struct MenuView: View {
                     ProgressView()
                         .controlSize(.small)
                 } else {
+                    Button(viewModel.sortedBySize ? "By Name" : "By Size") {
+                        viewModel.sortedBySize.toggle()
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+
                     Button("Clear All") {
                         Task { await viewModel.clearAll() }
                     }
-                    .buttonStyle(.plain)
-                    .foregroundStyle(.blue)
-                    .font(.caption)
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
 
                     Button {
                         Task { await viewModel.refreshAll() }
@@ -57,24 +74,64 @@ struct MenuView: View {
 
             Divider()
 
-            ForEach(viewModel.rows) { row in
-                ServiceRowView(row: row)
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(viewModel.displayRows) { row in
+                    ServiceRowView(row: row, isXcodeRunning: viewModel.isXcodeRunning)
+                    Divider()
+                }
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        viewModel.showSimulators.toggle()
+                    }
+                } label: {
+                    HStack {
+                        Text("Simulators")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(viewModel.showSimulators ? "▾" : "▸")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                }
+                .buttonStyle(.plain)
+
+                if viewModel.showSimulators {
+                    SimulatorDeviceView()
+                        .transition(.opacity)
+                    Divider()
+                }
             }
 
             Divider()
 
             VStack(alignment: .leading, spacing: 8) {
-                Toggle("Launch at Login", isOn: Binding(
-                    get: { viewModel.launchAtLoginEnabled },
-                    set: { _ in viewModel.toggleLaunchAtLogin() }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                HStack {
+                    Text("Launch at Login")
+                    Spacer()
+                    Toggle("", isOn: Binding(
+                        get: { viewModel.launchAtLoginEnabled },
+                        set: { _ in viewModel.toggleLaunchAtLogin() }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                }
 
                 if let error = viewModel.launchAtLoginError {
                     Text(error)
                         .font(.caption)
                         .foregroundStyle(.red)
+                }
+
+                HStack {
+                    Text("Notifications")
+                    Spacer()
+                    Toggle("", isOn: $bindable.notificationsEnabled)
+                        .toggleStyle(.switch)
+                        .controlSize(.small)
                 }
 
                 HStack {
@@ -86,6 +143,23 @@ struct MenuView: View {
                         ForEach(AutoClearSchedule.allCases, id: \.self) { schedule in
                             Text(schedule.rawValue).tag(schedule)
                         }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
+                    .controlSize(.small)
+                    .frame(width: 80)
+                }
+
+                HStack {
+                    Text("Warn below")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Picker("", selection: $bindable.diskWarningThresholdGB) {
+                        Text("5 GB").tag(5.0)
+                        Text("10 GB").tag(10.0)
+                        Text("20 GB").tag(20.0)
+                        Text("50 GB").tag(50.0)
                     }
                     .pickerStyle(.menu)
                     .labelsHidden()
@@ -104,7 +178,7 @@ struct MenuView: View {
             .buttonStyle(.plain)
             .padding()
         }
-        .frame(width: 300)
+        .frame(width: 320)
         .task {
             await NotificationService.requestAuthorization()
             viewModel.startAutoClearTimer()

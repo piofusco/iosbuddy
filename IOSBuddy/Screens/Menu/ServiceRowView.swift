@@ -2,14 +2,22 @@ import SwiftUI
 
 struct ServiceRowView: View {
     let row: ServiceRowViewModel
+    let isXcodeRunning: Bool
     @State private var isExpanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(row.name)
-                        .foregroundStyle(.primary)
+                    HStack(spacing: 4) {
+                        Text(row.name)
+                            .foregroundStyle(.primary)
+                        if isXcodeRunning {
+                            Text("⚠")
+                                .font(.caption2)
+                                .foregroundStyle(.orange)
+                        }
+                    }
                     if let clearedAt = row.lastClearedAt {
                         Text("Cleared \(clearedAt.formatted(.relative(presentation: .named)))")
                             .font(.caption2)
@@ -35,6 +43,7 @@ struct ServiceRowView: View {
                         .scaledToFit()
                         .frame(width: 16, height: 16)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .animation(.easeInOut(duration: 0.2), value: isExpanded)
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(.secondary)
@@ -62,10 +71,76 @@ struct ServiceRowView: View {
             }
 
             if isExpanded {
-                SizeHistoryView(row: row)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                VStack(alignment: .leading, spacing: 0) {
+                    if row.supportsProjectBreakdown {
+                        DerivedDataProjectsSection(row: row)
+                    } else {
+                        SizeHistoryView(row: row)
+                    }
+
+                    Divider()
+                        .padding(.horizontal)
+
+                    Toggle("Include in Clear All", isOn: Binding(
+                        get: { row.isIncludedInClearAll },
+                        set: { row.isIncludedInClearAll = $0 }
+                    ))
+                    .toggleStyle(.switch)
+                    .controlSize(.small)
+                    .padding(.horizontal)
+                    .padding(.vertical, 6)
+                }
+                .transition(.opacity)
             }
         }
+    }
+}
+
+struct DerivedDataProjectsSection: View {
+    let row: ServiceRowViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if row.isLoadingProjects {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(maxWidth: .infinity, alignment: .center)
+                    .padding(.vertical, 8)
+            } else if let projects = row.derivedDataProjects, !projects.isEmpty {
+                ForEach(projects.prefix(5)) { project in
+                    HStack {
+                        Text(project.name)
+                            .font(.caption)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Spacer()
+                        Text(ByteCountFormatter.string(fromByteCount: project.size, countStyle: .file))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                        Button {
+                            Task { await row.clearProject(project) }
+                        } label: {
+                            ImageAsset.trash.image
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 12, height: 12)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 3)
+                }
+            } else if row.derivedDataProjects != nil {
+                Text("No projects found.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+            }
+        }
+        .task { await row.refreshProjects() }
     }
 }
 
@@ -77,7 +152,7 @@ struct ServiceRowView: View {
             size: 1_024 * 1_024 * 512
         )
     )
-    ServiceRowView(row: row)
+    ServiceRowView(row: row, isXcodeRunning: false)
         .frame(width: 300)
 }
 
@@ -88,7 +163,7 @@ struct ServiceRowView: View {
             size: 0
         )
     )
-    ServiceRowView(row: row)
+    ServiceRowView(row: row, isXcodeRunning: false)
         .frame(width: 300)
         .task { row.isClearing = true }
 }
@@ -100,8 +175,19 @@ struct ServiceRowView: View {
             size: 0
         )
     )
-    ServiceRowView(row: row)
+    ServiceRowView(row: row, isXcodeRunning: false)
         .frame(width: 300)
         .task { row.error = "Permission denied" }
+}
+
+#Preview("Xcode Running") {
+    let row = ServiceRowViewModel(
+        service: PreviewCleanableService(
+            name: "Derived Data",
+            size: 1_024 * 1_024 * 512
+        )
+    )
+    ServiceRowView(row: row, isXcodeRunning: true)
+        .frame(width: 300)
 }
 #endif
