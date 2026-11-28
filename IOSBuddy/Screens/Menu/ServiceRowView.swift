@@ -35,7 +35,7 @@ struct ServiceRowView: View {
                         .controlSize(.small)
                     Button("Clear") {
                         showClearConfirmation = false
-                        Task { await row.clear() }
+                        row.clearTapped()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -128,7 +128,7 @@ struct DerivedDataProjectsSection: View {
                                 .controlSize(.small)
                             Button("Delete") {
                                 projectToDelete = nil
-                                Task { await row.clearProject(project) }
+                                row.clearProjectTapped(project)
                             }
                             .buttonStyle(.bordered)
                             .controlSize(.small)

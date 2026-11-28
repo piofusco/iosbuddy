@@ -45,7 +45,7 @@ struct MenuView: View {
                 }
                 Spacer()
                 Button {
-                    Task { await viewModel.refreshAll() }
+                    viewModel.refreshTapped()
                 } label: {
                     ImageAsset.refresh.image
                         .resizable()
@@ -136,7 +136,7 @@ struct MenuView: View {
                         .padding()
                     Button("Clear All") {
                         showClearAllConfirmation = false
-                        Task { await viewModel.clearAll() }
+                        viewModel.clearAllTapped()
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -192,7 +192,7 @@ struct MenuView: View {
             }
             Divider()
 
-            Button("Quit IOSBuddy") {
+            Button("Quit iOS Buddy") {
                 NSApplication.shared.terminate(nil)
             }
             .foregroundStyle(.secondary)
@@ -200,11 +200,7 @@ struct MenuView: View {
             .padding()
         }
         .frame(width: 320)
-        .task {
-            await NotificationService.requestAuthorization()
-            viewModel.startAutoClearTimer()
-            await viewModel.refreshAll()
-        }
+        .task { viewModel.refreshTapped() }
     }
 }
 
@@ -214,7 +210,7 @@ struct MenuView: View {
         PreviewCleanableService(name: "Derived Data", size: 1_024 * 1_024 * 750),
         PreviewCleanableService(name: "Device Support", size: 1_024 * 1_024 * 1_024 * 2),
         PreviewCleanableService(name: "Simulator Cache", size: 1_024 * 1_024 * 200),
-        PreviewCleanableService(name: "Build Cache", size: 1_024 * 1_024 * 512)
+        PreviewCleanableService(name: "Xcode Caches", size: 1_024 * 1_024 * 512)
     ]
     let viewModel = MenuViewModel(services: services)
     return MenuView()

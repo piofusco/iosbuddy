@@ -1,4 +1,4 @@
-# IOSBuddy macOS
+# iOS Buddy (macOS)
 
 <img src="IOSBuddy/Assets.xcassets/AppIcon.appiconset/icon_512x512.png" width="128" />
 

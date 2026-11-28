@@ -51,3 +51,17 @@ struct SizeHistoryView: View {
         .padding(.bottom, 8)
     }
 }
+
+#if DEBUG
+#Preview {
+    let row = ServiceRowViewModel(
+        service: PreviewCleanableService(
+            name: "Simulator Cache",
+            size: 4 * 1_024 * 1_024 * 1_024
+        ),
+        historyStore: PreviewSizeHistoryStore.growing
+    )
+    SizeHistoryView(row: row)
+        .frame(width: 320)
+}
+#endif

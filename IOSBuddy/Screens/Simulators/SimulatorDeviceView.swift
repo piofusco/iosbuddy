@@ -110,7 +110,7 @@ private struct DeviceRow: View {
                     .controlSize(.small)
                 Button("Delete") {
                     showDeleteConfirmation = false
-                    Task { await viewModel.deleteSimulator(device) }
+                    viewModel.deleteSimulatorTapped(device)
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
@@ -139,3 +139,15 @@ private struct DeviceRow: View {
         .padding(.vertical, 4)
     }
 }
+
+#if DEBUG
+#Preview {
+    let viewModel = MenuViewModel(
+        services: [],
+        simulatorService: PreviewSimulatorDeviceService()
+    )
+    SimulatorDeviceView()
+        .environment(viewModel)
+        .frame(width: 320)
+}
+#endif

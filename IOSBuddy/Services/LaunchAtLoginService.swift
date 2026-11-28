@@ -1,11 +1,18 @@
 import ServiceManagement
 
-struct LaunchAtLoginService {
-    static var isEnabled: Bool {
+@MainActor
+protocol LaunchAtLoginService {
+    var isEnabled: Bool { get }
+    func setEnabled(_ enabled: Bool) throws
+}
+
+@MainActor
+struct DefaultLaunchAtLoginService: LaunchAtLoginService {
+    var isEnabled: Bool {
         SMAppService.mainApp.status == .enabled
     }
 
-    static func setEnabled(_ enabled: Bool) throws {
+    func setEnabled(_ enabled: Bool) throws {
         if enabled {
             try SMAppService.mainApp.register()
         } else {

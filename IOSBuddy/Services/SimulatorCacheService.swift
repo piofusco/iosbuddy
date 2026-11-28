@@ -5,17 +5,16 @@ struct DefaultSimulatorCacheService: CleanableService {
 
     private let cacheURL: URL
 
-    init(url: URL = FileManager.default
-        .homeDirectoryForCurrentUser
-        .appending(path: "Library/Developer/CoreSimulator/Caches")
-    ) {
+    init(url: URL = URL.homeDirectory.appending(path: "Library/Developer/CoreSimulator/Caches")) {
         self.cacheURL = url
     }
 
+    @concurrent
     func totalSize() async -> Int64 {
         FileManager.default.directorySize(at: cacheURL)
     }
 
+    @concurrent
     func clear() async throws {
         try FileManager.default.removeAndRecreate(at: cacheURL)
     }

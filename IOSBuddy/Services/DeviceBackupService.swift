@@ -9,10 +9,12 @@ struct DefaultDeviceBackupService: CleanableService {
         self.backupsURL = url
     }
 
+    @concurrent
     func totalSize() async -> Int64 {
         FileManager.default.directorySize(at: backupsURL)
     }
 
+    @concurrent
     func clear() async throws {
         try FileManager.default.removeAndRecreate(at: backupsURL)
     }

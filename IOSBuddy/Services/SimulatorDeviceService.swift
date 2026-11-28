@@ -1,6 +1,11 @@
 import Foundation
 
-struct SimulatorDeviceService {
+protocol SimulatorDeviceService: Sendable {
+    func devices() async throws -> [SimulatorDevice]
+    func delete(_ device: SimulatorDevice) async throws
+}
+
+struct SimctlSimulatorDeviceService: SimulatorDeviceService {
     func devices() async throws -> [SimulatorDevice] {
         let output = try await runSimctl(["list", "devices", "--json"])
         return try parseDevices(from: output)
@@ -11,30 +16,33 @@ struct SimulatorDeviceService {
         try await runSimctl(["delete", device.id])
     }
 
+    /// Runs on a background queue and reads stdout while the process runs. Reading only after exit
+    /// deadlocks once the output fills the pipe buffer (~64 KB), which `simctl list` can exceed.
     @discardableResult
     private func runSimctl(_ arguments: [String]) async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
-            let process = Process()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/xcrun")
-            process.arguments = ["simctl"] + arguments
-            let pipe = Pipe()
-            process.standardOutput = pipe
-            process.standardError = Pipe()
+            DispatchQueue.global(qos: .userInitiated).async {
+                let process = Process()
+                process.executableURL = URL(filePath: "/usr/bin/xcrun")
+                process.arguments = ["simctl"] + arguments
+                let pipe = Pipe()
+                process.standardOutput = pipe
+                process.standardError = FileHandle.nullDevice
 
-            do {
-                try process.run()
-            } catch {
-                continuation.resume(throwing: error)
-                return
-            }
+                do {
+                    try process.run()
+                } catch {
+                    continuation.resume(throwing: error)
+                    return
+                }
 
-            process.terminationHandler = { proc in
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
-                let output = String(data: data, encoding: .utf8) ?? ""
-                if proc.terminationStatus == 0 {
-                    continuation.resume(returning: output)
+                process.waitUntilExit()
+
+                if process.terminationStatus == 0 {
+                    continuation.resume(returning: String(decoding: data, as: UTF8.self))
                 } else {
-                    continuation.resume(throwing: SimulatorError.commandFailed(proc.terminationStatus))
+                    continuation.resume(throwing: SimulatorError.commandFailed(process.terminationStatus))
                 }
             }
         }
@@ -58,7 +66,15 @@ struct SimulatorDeviceService {
         return response.devices.flatMap { runtime, devices in
             devices
                 .filter { $0.isAvailable }
-                .map { SimulatorDevice(id: $0.udid, name: $0.name, runtime: runtime, state: $0.state, dataPathSize: $0.dataPathSize ?? 0) }
+                .map {
+                    SimulatorDevice(
+                        id: $0.udid,
+                        name: $0.name,
+                        runtime: runtime,
+                        state: $0.state,
+                        dataPathSize: $0.dataPathSize ?? 0
+                    )
+                }
         }
         .sorted { $0.runtimeDisplayName > $1.runtimeDisplayName }
     }

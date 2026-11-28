@@ -54,8 +54,18 @@ struct DerivedDataServiceTests {
         try String(repeating: "x", count: 1000).write(to: large.appending(path: "f"), atomically: true, encoding: .utf8)
         let service = DefaultDerivedDataService(url: url)
         let projects = await service.projects()
-        #expect(projects.count == 2)
-        #expect(projects[0].size >= projects[1].size)
+        #expect(projects.map(\.name) == ["LargeProject-xyz", "SmallProject-abc"])
+    }
+
+    @Test func `projects - ids are stable across scans`() async throws {
+        let url = try makeTemp()
+        try FileManager.default.createDirectory(at: url.appending(path: "App-abc"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: url.appending(path: "Kit-xyz"), withIntermediateDirectories: true)
+        let service = DefaultDerivedDataService(url: url)
+        let first = await service.projects()
+        let second = await service.projects()
+        #expect(first.count == 2)
+        #expect(first.map(\.id) == second.map(\.id))
     }
 
     @Test func `clearProject - removes only the specified project directory`() async throws {
@@ -64,7 +74,11 @@ struct DerivedDataServiceTests {
         let other = url.appending(path: "OtherProject-xyz")
         try FileManager.default.createDirectory(at: proj, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
-        let project = DerivedDataProject(id: UUID(), name: "MyProject-abc", url: proj, size: 0)
+        let project = DerivedDataProject(
+            name: "MyProject-abc",
+            url: proj,
+            size: 0
+        )
         let service = DefaultDerivedDataService(url: url)
         try await service.clearProject(project)
         #expect(!FileManager.default.fileExists(atPath: proj.path))

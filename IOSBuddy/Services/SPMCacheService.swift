@@ -9,10 +9,12 @@ struct DefaultSPMCacheService: CleanableService {
         self.cacheURL = url
     }
 
+    @concurrent
     func totalSize() async -> Int64 {
         FileManager.default.directorySize(at: cacheURL)
     }
 
+    @concurrent
     func clear() async throws {
         try FileManager.default.removeAndRecreate(at: cacheURL)
     }

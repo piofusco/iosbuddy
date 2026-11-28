@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import Observation
 
@@ -9,6 +8,7 @@ final class MenuViewModel {
     var totalSize: String = "Calculating..."
     var totalBytes: Int64 = 0
     var isClearing: Bool = false
+    var isRefreshing: Bool = false
     var showLowDiskWarning: Bool = false
     var isXcodeRunning: Bool = false
     var launchAtLoginError: String? = nil
@@ -18,16 +18,18 @@ final class MenuViewModel {
     var isLoadingSimulators: Bool = false
     var simulatorError: String? = nil
 
-    var notificationsEnabled: Bool = AppSettings.notificationsEnabled {
-        didSet { AppSettings.notificationsEnabled = notificationsEnabled }
+    var notificationsEnabled: Bool {
+        didSet { settings.notificationsEnabled = notificationsEnabled }
     }
-    var diskWarningThresholdGB: Double = AppSettings.diskWarningThresholdGB {
-        didSet { AppSettings.diskWarningThresholdGB = diskWarningThresholdGB }
+    var diskWarningThresholdGB: Double {
+        didSet { settings.diskWarningThresholdGB = diskWarningThresholdGB }
     }
+    /// Changing the schedule restarts the clock, so the first auto-clear comes one full interval
+    /// later instead of immediately.
     var autoClearSchedule: AutoClearSchedule {
         didSet {
-            UserDefaults.standard.set(autoClearSchedule.rawValue, forKey: "autoClearSchedule")
-            resetAutoClearTimer()
+            settings.autoClearSchedule = autoClearSchedule
+            settings.lastAutoClearAt = now()
         }
     }
 
@@ -35,15 +37,100 @@ final class MenuViewModel {
         sortedBySize ? rows.sorted { $0.rawBytes > $1.rawBytes } : rows
     }
 
+    private let settings: any SettingsStore
+    private let launchAtLogin: any LaunchAtLoginService
+    private let notifications: any NotificationService
+    private let simulatorService: any SimulatorDeviceService
+    private let diskSpace: any DiskSpaceProvider
+    private let runningApps: any RunningAppsProvider
+    private let taskLauncher: any TaskLauncher
+    private let now: () -> Date
     private var autoClearTimer: Timer?
+    private var deletingSimulatorIDs: Set<SimulatorDevice.ID> = []
 
-    init(services: [any CleanableService]? = nil) {
-        let raw = UserDefaults.standard.string(forKey: "autoClearSchedule") ?? AutoClearSchedule.never.rawValue
-        autoClearSchedule = AutoClearSchedule(rawValue: raw) ?? .never
-        rows = (services ?? MenuViewModel.defaultServices()).map { ServiceRowViewModel(service: $0) }
+    init(
+        services: [any CleanableService] = MenuViewModel.defaultServices(),
+        settings: any SettingsStore = DefaultSettingsStore(),
+        historyStore: any SizeHistoryStore = DefaultSizeHistoryStore(),
+        launchAtLogin: any LaunchAtLoginService = DefaultLaunchAtLoginService(),
+        notifications: any NotificationService = DefaultNotificationService(),
+        simulatorService: any SimulatorDeviceService = SimctlSimulatorDeviceService(),
+        diskSpace: any DiskSpaceProvider = DefaultDiskSpaceProvider(),
+        runningApps: any RunningAppsProvider = WorkspaceRunningAppsProvider(),
+        taskLauncher: any TaskLauncher = DefaultTaskLauncher(),
+        now: @escaping () -> Date = { .now }
+    ) {
+        self.settings = settings
+        self.launchAtLogin = launchAtLogin
+        self.notifications = notifications
+        self.simulatorService = simulatorService
+        self.diskSpace = diskSpace
+        self.runningApps = runningApps
+        self.taskLauncher = taskLauncher
+        self.now = now
+        notificationsEnabled = settings.notificationsEnabled
+        diskWarningThresholdGB = settings.diskWarningThresholdGB
+        autoClearSchedule = settings.autoClearSchedule
+        rows = services.map {
+            ServiceRowViewModel(
+                service: $0,
+                settings: settings,
+                historyStore: historyStore,
+                notifications: notifications,
+                taskLauncher: taskLauncher
+            )
+        }
+    }
+
+    /// Called once at launch: asks for notification permission, measures everything, then starts
+    /// the auto-clear check. Measuring first gives an auto-clear's notification the real bytes freed.
+    func start() async {
+        await notifications.requestAuthorization()
+        await refreshAll()
+        startAutoClearTimer()
+        checkAutoClear()
+    }
+
+    func refreshTapped() {
+        guard !isRefreshing else { return }
+        isRefreshing = true
+        taskLauncher.launch { [weak self] in
+            await self?.refreshAll()
+        }
+    }
+
+    func clearAllTapped() {
+        guard !isClearing else { return }
+        isClearing = true
+        taskLauncher.launch { [weak self] in
+            await self?.clearAll()
+        }
+    }
+
+    func deleteSimulatorTapped(_ device: SimulatorDevice) {
+        guard !deletingSimulatorIDs.contains(device.id) else { return }
+        deletingSimulatorIDs.insert(device.id)
+        taskLauncher.launch { [weak self] in
+            await self?.deleteSimulator(device)
+            self?.deletingSimulatorIDs.remove(device.id)
+        }
+    }
+
+    /// Runs Clear All when the auto-clear interval has passed since the last run. The last run is
+    /// saved, so a missed run (app quit, Mac asleep) happens at the next check instead of never.
+    func checkAutoClear() {
+        guard let interval = autoClearSchedule.interval, !isClearing else { return }
+        guard let lastRun = settings.lastAutoClearAt else {
+            settings.lastAutoClearAt = now()
+            return
+        }
+        guard now().timeIntervalSince(lastRun) >= interval else { return }
+        settings.lastAutoClearAt = now()
+        clearAllTapped()
     }
 
     func refreshAll() async {
+        isRefreshing = true
         await withTaskGroup(of: Void.self) { group in
             for row in rows {
                 group.addTask { await row.refresh() }
@@ -52,17 +139,28 @@ final class MenuViewModel {
         updateTotal()
         checkDiskSpace()
         checkXcodeRunning()
+        isRefreshing = false
     }
 
+    /// Clears every included row and sends one summary notification instead of one per row.
     func clearAll() async {
         isClearing = true
-        await withTaskGroup(of: Void.self) { group in
-            for row in rows where row.isIncludedInClearAll {
-                group.addTask { await row.clear() }
+        let includedRows = rows.filter(\.isIncludedInClearAll)
+        let bytesFreed = await withTaskGroup(of: Int64.self) { group in
+            for row in includedRows {
+                group.addTask { await row.clear(notifies: false) }
             }
+            var total: Int64 = 0
+            for await bytes in group {
+                total += bytes
+            }
+            return total
         }
         updateTotal()
         isClearing = false
+        if !includedRows.isEmpty && settings.notificationsEnabled {
+            notifications.notifyClearedAll(bytesFreed: bytesFreed)
+        }
     }
 
     func updateTotal() {
@@ -71,12 +169,12 @@ final class MenuViewModel {
     }
 
     var launchAtLoginEnabled: Bool {
-        LaunchAtLoginService.isEnabled
+        launchAtLogin.isEnabled
     }
 
     func toggleLaunchAtLogin() {
         do {
-            try LaunchAtLoginService.setEnabled(!LaunchAtLoginService.isEnabled)
+            try launchAtLogin.setEnabled(!launchAtLogin.isEnabled)
             launchAtLoginError = nil
         } catch {
             launchAtLoginError = error.localizedDescription
@@ -87,7 +185,7 @@ final class MenuViewModel {
         isLoadingSimulators = true
         simulatorError = nil
         do {
-            simulatorDevices = try await SimulatorDeviceService().devices()
+            simulatorDevices = try await simulatorService.devices()
         } catch {
             simulatorError = error.localizedDescription
         }
@@ -96,47 +194,38 @@ final class MenuViewModel {
 
     func deleteSimulator(_ device: SimulatorDevice) async {
         do {
-            try await SimulatorDeviceService().delete(device)
+            try await simulatorService.delete(device)
             await refreshSimulators()
         } catch {
             simulatorError = error.localizedDescription
         }
     }
 
-    func startAutoClearTimer() {
-        resetAutoClearTimer()
-    }
-
-    private func resetAutoClearTimer() {
+    /// Checks hourly. The timer doesn't fire while the Mac sleeps, so the app also calls
+    /// `checkAutoClear()` on wake.
+    private func startAutoClearTimer() {
         autoClearTimer?.invalidate()
-        autoClearTimer = nil
-        guard let interval = autoClearSchedule.interval else { return }
-        autoClearTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+        autoClearTimer = Timer.scheduledTimer(withTimeInterval: 3_600, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                await self?.clearAll()
+                self?.checkAutoClear()
             }
         }
     }
 
     private func checkDiskSpace() {
-        let attrs = try? FileManager.default.attributesOfFileSystem(forPath: NSHomeDirectory())
-        let free = attrs?[.systemFreeSize] as? Int64 ?? Int64.max
         let threshold = Int64(diskWarningThresholdGB * 1_024 * 1_024 * 1_024)
-        showLowDiskWarning = free < threshold
+        showLowDiskWarning = diskSpace.freeBytes() < threshold
     }
 
     private func checkXcodeRunning() {
-        isXcodeRunning = NSWorkspace.shared.runningApplications.contains {
-            $0.bundleIdentifier == "com.apple.dt.Xcode"
-        }
+        isXcodeRunning = runningApps.isRunning(bundleIdentifier: "com.apple.dt.Xcode")
     }
 
-    private static func defaultServices() -> [any CleanableService] {
+    static func defaultServices() -> [any CleanableService] {
         [
             DefaultDerivedDataService(),
             DefaultDeviceSupportService(),
             DefaultSimulatorCacheService(),
-            DefaultBuildCacheService(),
             DefaultSPMCacheService(),
             DefaultXcodeCacheService(),
             DefaultArchivesService(),

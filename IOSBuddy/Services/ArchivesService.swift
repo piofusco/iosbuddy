@@ -9,10 +9,12 @@ struct DefaultArchivesService: CleanableService {
         self.archivesURL = url
     }
 
+    @concurrent
     func totalSize() async -> Int64 {
         FileManager.default.directorySize(at: archivesURL)
     }
 
+    @concurrent
     func clear() async throws {
         try FileManager.default.removeAndRecreate(at: archivesURL)
     }

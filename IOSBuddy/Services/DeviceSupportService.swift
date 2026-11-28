@@ -13,17 +13,16 @@ struct DefaultDeviceSupportService: CleanableService {
 
     private let xcodeURL: URL
 
-    init(url: URL = FileManager.default
-        .homeDirectoryForCurrentUser
-        .appending(path: "Library/Developer/Xcode")
-    ) {
+    init(url: URL = URL.homeDirectory.appending(path: "Library/Developer/Xcode")) {
         self.xcodeURL = url
     }
 
+    @concurrent
     func totalSize() async -> Int64 {
         oldVersionURLs().reduce(Int64(0)) { $0 + FileManager.default.directorySize(at: $1) }
     }
 
+    @concurrent
     func clear() async throws {
         for url in oldVersionURLs() {
             try FileManager.default.removeItem(at: url)

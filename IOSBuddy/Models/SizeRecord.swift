@@ -5,9 +5,12 @@ struct SizeRecord: Codable, Identifiable {
     let date: Date
     let bytes: Int64
 
-    init(bytes: Int64) {
+    init(
+        bytes: Int64,
+        date: Date = .now
+    ) {
         self.id = UUID()
-        self.date = .now
+        self.date = date
         self.bytes = bytes
     }
 }

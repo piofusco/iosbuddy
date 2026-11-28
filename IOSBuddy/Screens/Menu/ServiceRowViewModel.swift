@@ -11,47 +11,78 @@ final class ServiceRowViewModel: Identifiable {
     var lastClearedAt: Date? = nil
     var error: String? = nil
     var isIncludedInClearAll: Bool {
-        didSet { UserDefaults.standard.set(isIncludedInClearAll, forKey: "clearAll_\(name)") }
+        didSet { settings.setIncludedInClearAll(isIncludedInClearAll, for: name) }
     }
     var derivedDataProjects: [DerivedDataProject]? = nil
     var isLoadingProjects: Bool = false
+    private(set) var clearingProjectIDs: Set<DerivedDataProject.ID> = []
     private(set) var rawBytes: Int64 = 0
 
     private let service: any CleanableService
+    private let settings: any SettingsStore
+    private let historyStore: any SizeHistoryStore
+    private let notifications: any NotificationService
+    private let taskLauncher: any TaskLauncher
 
-    init(service: any CleanableService) {
+    init(
+        service: any CleanableService,
+        settings: any SettingsStore = DefaultSettingsStore(),
+        historyStore: any SizeHistoryStore = DefaultSizeHistoryStore(),
+        notifications: any NotificationService = DefaultNotificationService(),
+        taskLauncher: any TaskLauncher = DefaultTaskLauncher()
+    ) {
         self.id = service.name
         self.name = service.name
         self.service = service
-        let key = "clearAll_\(service.name)"
-        self.isIncludedInClearAll = UserDefaults.standard.object(forKey: key) == nil
-            ? true
-            : UserDefaults.standard.bool(forKey: key)
+        self.settings = settings
+        self.historyStore = historyStore
+        self.notifications = notifications
+        self.taskLauncher = taskLauncher
+        self.isIncludedInClearAll = settings.isIncludedInClearAll(service.name)
     }
 
     var history: [SizeRecord] {
-        SizeHistoryStore.records(for: name)
+        historyStore.records(for: name)
     }
 
     var supportsProjectBreakdown: Bool {
-        service is DefaultDerivedDataService
+        service is any DerivedDataService
     }
 
+    func clearTapped() {
+        guard !isClearing else { return }
+        isClearing = true
+        taskLauncher.launch { [weak self] in
+            await self?.clear()
+        }
+    }
+
+    func clearProjectTapped(_ project: DerivedDataProject) {
+        guard !clearingProjectIDs.contains(project.id) else { return }
+        clearingProjectIDs.insert(project.id)
+        taskLauncher.launch { [weak self] in
+            await self?.clearProject(project)
+            self?.clearingProjectIDs.remove(project.id)
+        }
+    }
+
+    /// Measures the service and records the size in history (one sample per day).
     func refresh() async {
         let bytes = await service.totalSize()
         rawBytes = bytes
         formattedSize = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+        historyStore.append(SizeRecord(bytes: bytes), for: name)
     }
 
     func refreshProjects() async {
-        guard let derivedService = service as? DefaultDerivedDataService else { return }
+        guard let derivedService = service as? any DerivedDataService else { return }
         isLoadingProjects = true
         derivedDataProjects = await derivedService.projects()
         isLoadingProjects = false
     }
 
     func clearProject(_ project: DerivedDataProject) async {
-        guard let derivedService = service as? DefaultDerivedDataService else { return }
+        guard let derivedService = service as? any DerivedDataService else { return }
         error = nil
         do {
             try await derivedService.clearProject(project)
@@ -62,21 +93,26 @@ final class ServiceRowViewModel: Identifiable {
         }
     }
 
-    func clear() async {
+    /// Returns the bytes freed, or 0 if clearing failed. Pass `notifies: false` when the caller
+    /// sends its own summary (Clear All).
+    @discardableResult
+    func clear(notifies: Bool = true) async -> Int64 {
         let bytesBefore = rawBytes
         isClearing = true
         error = nil
+        defer { isClearing = false }
         do {
             try await service.clear()
-            lastClearedAt = .now
-            await refresh()
-            SizeHistoryStore.append(SizeRecord(bytes: rawBytes), for: name)
-            if AppSettings.notificationsEnabled {
-                NotificationService.notify(serviceName: name, bytesFreed: bytesBefore)
-            }
         } catch {
             self.error = error.localizedDescription
+            return 0
         }
-        isClearing = false
+        lastClearedAt = .now
+        await refresh()
+        let bytesFreed = max(0, bytesBefore - rawBytes)
+        if notifies && settings.notificationsEnabled {
+            notifications.notifyCleared(serviceName: name, bytesFreed: bytesFreed)
+        }
+        return bytesFreed
     }
 }
