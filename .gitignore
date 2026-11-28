@@ -16,3 +16,18 @@ IOSBuddy/Info.plist
 .AppleDouble
 .LSOverride
 *.swp
+
+# Release builds
+build/
+
+# Fastlane
+fastlane/report.xml
+fastlane/test_output/
+fastlane/README.md
+fastlane/.env
+fastlane/.env.*
+.bundle/
+vendor/
+
+# App Store Connect API key (used for notarization)
+*.p8

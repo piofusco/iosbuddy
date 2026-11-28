@@ -22,6 +22,16 @@ xcodegen generate
 
 Schemes: `IOSBuddy` (run the app), `IOSBuddyTests` (unit tests).
 
+**Run all tests:**
+```bash
+bundle exec fastlane mac test
+```
+
+**Publish a GitHub release** (Developer ID signed, notarized; see README "Releasing"). Pushes and publishes, so only run it when the user asks:
+```bash
+bundle exec fastlane mac release version:1.2.3            # dry_run:true builds and notarizes only
+```
+
 ## Architecture
 
 Read `docs/ARCHITECTURE.md` for the full map. Keep it current when you change the shape of the app. Cleanup to bring existing code in line with the rules below is tracked in `docs/PARITY_PLAN.md`; existing code that breaks a rule is listed there, so don't copy it.
