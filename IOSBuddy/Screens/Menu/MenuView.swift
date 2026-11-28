@@ -8,19 +8,6 @@ struct MenuView: View {
         @Bindable var bindable = viewModel
 
         VStack(alignment: .leading, spacing: 0) {
-            if viewModel.isXcodeRunning {
-                HStack(spacing: 6) {
-                    Text("⚠")
-                        .foregroundStyle(.orange)
-                    Text("Xcode is open — clearing may cause issues")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal)
-                .padding(.vertical, 6)
-                Divider()
-            }
-
             if viewModel.showLowDiskWarning {
                 HStack(spacing: 6) {
                     Text("⚠️")
@@ -33,91 +20,42 @@ struct MenuView: View {
                 Divider()
             }
 
+            if viewModel.isXcodeRunning {
+                HStack(spacing: 6) {
+                    Text("⚠")
+                        .foregroundStyle(.orange)
+                    Text("Xcode is open — clearing may cause issues")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal)
+                .padding(.top, 5)
+                Divider()
+            }
+
             HStack {
                 ImageAsset.menuBarIcon.image
                     .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("IOSBuddy")
+                    Text("iOS Buddy")
                         .font(.headline)
                     Text("\(viewModel.totalSize) recoverable")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                if viewModel.isClearing {
-                    ProgressView()
-                        .controlSize(.small)
-                } else if showClearAllConfirmation {
-                    Button("Cancel") { showClearAllConfirmation = false }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    Button("Clear All") {
-                        showClearAllConfirmation = false
-                        Task { await viewModel.clearAll() }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .foregroundStyle(.red)
-                } else {
-                    Button(viewModel.sortedBySize ? "By Name" : "By Size") {
-                        viewModel.sortedBySize.toggle()
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-
-                    Button("Clear All") {
-                        showClearAllConfirmation = true
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-
-                    Button {
-                        Task { await viewModel.refreshAll() }
-                    } label: {
-                        ImageAsset.refresh.image
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 20, height: 20)
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding()
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(viewModel.displayRows) { row in
-                    ServiceRowView(row: row, isXcodeRunning: viewModel.isXcodeRunning)
-                    Divider()
-                }
-
                 Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        viewModel.showSimulators.toggle()
-                    }
+                    Task { await viewModel.refreshAll() }
                 } label: {
-                    HStack {
-                        Text("Simulators")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text(viewModel.showSimulators ? "▾" : "▸")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
-                    .padding(.horizontal)
-                    .padding(.vertical, 8)
+                    ImageAsset.refresh.image
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 20, height: 20)
                 }
                 .buttonStyle(.plain)
 
-                if viewModel.showSimulators {
-                    SimulatorDeviceView()
-                        .transition(.opacity)
-                    Divider()
-                }
             }
-
+            .padding()
             Divider()
 
             VStack(alignment: .leading, spacing: 8) {
@@ -179,8 +117,79 @@ struct MenuView: View {
                     .frame(width: 80)
                 }
             }
-            .padding()
+            .padding(.top, 5)
+            .padding(.horizontal)
 
+            HStack {
+                Button(viewModel.sortedBySize ? "By Name" : "By Size") {
+                    viewModel.sortedBySize.toggle()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .padding()
+                Spacer()
+                if showClearAllConfirmation {
+                    Spacer()
+                    Button("Cancel") { showClearAllConfirmation = false }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .padding()
+                    Button("Clear All") {
+                        showClearAllConfirmation = false
+                        Task { await viewModel.clearAll() }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .foregroundStyle(.red)
+                    .padding()
+                } else {
+                    Button("Clear All") {
+                        showClearAllConfirmation = true
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .padding()
+                }
+            }
+            HStack {
+                if viewModel.isClearing {
+                    ProgressView()
+                        .controlSize(.small)
+                }
+            }
+            Divider()
+
+            VStack(alignment: .leading, spacing: 0) {
+                ForEach(viewModel.displayRows) { row in
+                    ServiceRowView(row: row, isXcodeRunning: viewModel.isXcodeRunning)
+                    Divider()
+                }
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        viewModel.showSimulators.toggle()
+                    }
+                } label: {
+                    HStack {
+                        Text("Simulators")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Text(viewModel.showSimulators ? "▾" : "▸")
+                            .font(.caption2)
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.horizontal)
+                    .padding(.vertical, 8)
+                }
+                .buttonStyle(.plain)
+
+                if viewModel.showSimulators {
+                    SimulatorDeviceView()
+                        .transition(.opacity)
+                    Divider()
+                }
+            }
             Divider()
 
             Button("Quit IOSBuddy") {
